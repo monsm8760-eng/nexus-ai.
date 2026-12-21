@@ -152,7 +152,7 @@ async function gradioClient(){
 }
 function fileUrl(item,host){
  if(typeof item==="string")return item;
- if(item&&item.url)return item.url;
+ if(item&&item.url)return /^https?:\\/\\//.test(item.url)?item.url:(host+item.url);
  if(item&&item.path)return host+"/gradio_api/file="+encodeURIComponent(item.path);
  throw Error("Сервис не вернул ссылку на готовый файл.");
 }
@@ -164,13 +164,13 @@ $("generateImage").addEventListener("click",async()=>{
  try{
   const Client=await gradioClient();
   const app=await Client.connect("Qwen/Qwen-Image-2.1");
-  status.textContent="Подготавливаю запрос…";
+  status.textContent="Подготавливаю запрос в официальном пространстве Qwen…";
   const prep=await app.predict("/prepare_request",[[],prompt,true,false,"speed",0,true]);
   const state=prep?.data?.[3];
   const seed=prep?.data?.[1]??0;
   if(!state)throw Error("Модель не подготовила запрос. Попробуй ещё раз.");
   status.textContent="Qwen создаёт изображение. Ожидай завершения очереди…";
-  const result=await app.predict("/generate_request",[state,prompt,true,false,"./generation_logs",seed,1024,1024," "]);
+  const result=await app.predict("/generate_request",[state,prompt,true,false,"./generation_logs_paper_case",seed,1536,2688," "]);
   const findFile=(v)=>{if(!v)return null;if(typeof v==="string"&&/^https?:\\/\\//.test(v))return v;if(Array.isArray(v)){for(const x of v){const f=findFile(x);if(f)return f;}}else if(typeof v==="object"){if(v.url)return v.url;if(v.path)return fileUrl(v,"https://qwen-qwen-image-2-1.hf.space");for(const x of Object.values(v)){const f=findFile(x);if(f)return f;}}return null;};
   const url=findFile(result?.data);
   if(!url)throw Error("Модель не вернула файл изображения.");

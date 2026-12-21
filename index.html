@@ -160,36 +160,24 @@ $("generateImage").addEventListener("click",async()=>{
  const prompt=$("imagePrompt").value.trim(),btn=$("generateImage"),status=$("imageStatus");
  if(!prompt){status.textContent="Сначала опиши изображение.";return;}
  btn.disabled=true;$("imageResult").style.display="none";$("imageDownload").style.display="none";
- status.textContent="Подключаю Qwen Image 2.1 и отправляю запрос в очередь…";
+ status.textContent="Подключаю Qwen Image 2.1…";
  try{
   const Client=await gradioClient();
-  const app=await Client.connect("hugging-apps/qwen-image-2-1");
-  status.textContent="Проверяю доступные функции модели…";
-  const api=await app.view_api();
-  const endpoints=api?.named_endpoints||{};
-  const candidates=Object.entries(endpoints).filter(([name,ep])=>(ep.parameters||[]).some(p=>/prompt|описан|text/i.test((p.label||"")+" "+(p.parameter_name||""))));
-  if(!candidates.length)throw Error("Модель сейчас не публикует доступную функцию с текстовым запросом.");
-  const [apiName,endpoint]=candidates.sort((a,b)=>((b[1].parameters||[]).length)-((a[1].parameters||[]).length))[0];
-  const args=(endpoint.parameters||[]).map(p=>{
-   const label=((p.label||"")+" "+(p.parameter_name||"")).toLowerCase();
-   if(/prompt|описан|text/.test(label))return prompt;
-   if(/aspect|ratio|формат|соотнош/.test(label))return $("imageRatio").value;
-   if(/width|ширин/.test(label))return 1024;
-   if(/height|высот/.test(label))return 1024;
-   if(/negative/.test(label))return "";
-   if(p.example_input!==undefined)return p.example_input;
-   if(p.default!==undefined)return p.default;
-   return null;
-  });
-  status.textContent="Модель создаёт изображение. Подожди завершения очереди…";
-  const result=await app.predict(apiName,args);
-  const findFile=(v)=>{if(!v)return null;if(typeof v==="string"&&/^https?:\\/\\//.test(v))return v;if(Array.isArray(v)){for(const x of v){const f=findFile(x);if(f)return f;}}else if(typeof v==="object"){if(v.url)return v.url;if(v.path)return fileUrl(v,"https://hugging-apps-qwen-image-2-1.hf.space");for(const x of Object.values(v)){const f=findFile(x);if(f)return f;}}return null;};
+  const app=await Client.connect("Qwen/Qwen-Image-2.1");
+  status.textContent="Подготавливаю запрос…";
+  const prep=await app.predict("/prepare_request",[[],prompt,true,false,"speed",0,true]);
+  const state=prep?.data?.[3];
+  const seed=prep?.data?.[1]??0;
+  if(!state)throw Error("Модель не подготовила запрос. Попробуй ещё раз.");
+  status.textContent="Qwen создаёт изображение. Ожидай завершения очереди…";
+  const result=await app.predict("/generate_request",[state,prompt,true,false,"./generation_logs",seed,1024,1024," "]);
+  const findFile=(v)=>{if(!v)return null;if(typeof v==="string"&&/^https?:\\/\\//.test(v))return v;if(Array.isArray(v)){for(const x of v){const f=findFile(x);if(f)return f;}}else if(typeof v==="object"){if(v.url)return v.url;if(v.path)return fileUrl(v,"https://qwen-qwen-image-2-1.hf.space");for(const x of Object.values(v)){const f=findFile(x);if(f)return f;}}return null;};
   const url=findFile(result?.data);
-  if(!url)throw Error("Модель ответила, но не вернула файл изображения.");
+  if(!url)throw Error("Модель не вернула файл изображения.");
   const img=$("imageResult");img.src=url;img.style.display="block";
   const dl=$("imageDownload");dl.href=url;dl.style.display="inline-block";
   status.textContent="Готово: изображение создано и показано здесь, в NEXUS AI.";
- }catch(e){status.textContent="Генерация не удалась: "+(e.message||e)+". Попробуй ещё раз позже — публичная очередь может быть занята.";}
+ }catch(e){status.textContent="Генерация не удалась: "+(e.message||e)+". Бесплатная очередь может быть занята — попробуй позже.";}
  finally{btn.disabled=false;}
 });
 $("generateVideo").addEventListener("click",async()=>{
@@ -201,10 +189,11 @@ $("generateVideo").addEventListener("click",async()=>{
   const Client=await gradioClient();
   const app=await Client.connect("Lightricks/LTX-2.5");
   const duration=Number($("videoDuration").value);
-  const frames=Math.max(25,Math.round(duration*24/8)*8+1);
   status.textContent="LTX-2.5 выполняет рендер видео. Не закрывай вкладку…";
   const result=await app.predict("/run",[prompt,null,832,1472,duration,42,"conv",false,true,true]);
-  const item=result?.data?.[0],url=fileUrl(item,"https://lightricks-ltx-2-5.hf.space");
+  const findFile=(v)=>{if(!v)return null;if(typeof v==="string"&&/^https?:\\/\\//.test(v))return v;if(Array.isArray(v)){for(const x of v){const f=findFile(x);if(f)return f;}}else if(typeof v==="object"){if(v.url)return v.url;if(v.path)return fileUrl(v,"https://lightricks-ltx-2-5.hf.space");for(const x of Object.values(v)){const f=findFile(x);if(f)return f;}}return null;};
+  const url=findFile(result?.data);
+  if(!url)throw Error("LTX-2.5 не вернула файл видео.");
   const video=$("videoResult");video.src=url;video.style.display="block";
   const dl=$("videoDownload");dl.href=url;dl.style.display="inline-block";
   status.textContent="Готово: видео создано и встроено в NEXUS AI.";

@@ -59,13 +59,54 @@ $("clearChat").addEventListener("click",()=>{history=[];$("chatLog").innerHTML='
 let nexusTaskFile="",nexusTaskName="nexus-result.txt";
 function nexusTaskType(q,v){if(v!=="auto")return v;if(/игр|game|аркад|платформер/i.test(q))return "game";if(/сайт|приложен|лендинг|калькулятор|интерфейс/i.test(q))return "app";if(/изображен|картин|иллюстрац|логотип|арт/i.test(q))return "image";if(/видео|ролик|анимац|клип/i.test(q))return "video";return "text";}
 $("downloadTask").onclick=()=>{if(!nexusTaskFile)return;const u=URL.createObjectURL(new Blob([nexusTaskFile],{type:nexusTaskName.endsWith(".html")?"text/html;charset=utf-8":"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download=nexusTaskName;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
-$("runTask").onclick=async()=>{const q=$("taskPrompt").value.trim();if(!q){$("taskStatus").textContent="Сначала напиши задачу в поле выше.";return;}if(!engine){$("taskStatus").textContent="Автоматически запускаю бесплатную модель…";await load();if(!engine){$("taskStatus").textContent="Не удалось запустить ИИ. Открой «Чат ИИ», проверь статус и попробуй снова.";return;}}const kind=nexusTaskType(q,$("taskKind").value),b=$("runTask");b.disabled=true;$("taskStatus").textContent="ИИ выполняет задачу…";$("taskResult").textContent="Выполняю…";$("taskResult").className="empty";$("taskPreviewWrap").style.display="none";$("taskExternal").style.display="none";$("downloadTask").disabled=true;
-try{if(kind==="image"||kind==="video"){const p=await window.nexusGeneratePrompt(kind,q);$("taskResult").className="";$("taskResult").style.whiteSpace="pre-wrap";$("taskResult").textContent=p;nexusTaskFile=p;nexusTaskName="nexus-prompt.txt";$("downloadTask").disabled=false;const url=kind==="image"?"https://huggingface.co/spaces/hugging-apps/qwen-image-2-1":"https://arpitkgoyal-ltx-2-5-demo.static.hf.space/index.html";$("taskExternal").style.display="block";$("taskExternal").innerHTML='<div class="notice">Промпт готов. Вставь его в генератор: внешние сайты не разрешают NEXUS AI управлять их кнопками.</div><a class="primary" href="'+url+'" target="_blank" rel="noopener noreferrer" style="display:inline-block;text-decoration:none;margin-top:10px">Открыть генератор ↗</a>';$("taskStatus").textContent="Промпт подготовлен; финальный рендер выполняется во внешнем сервисе.";return;}
-const code=kind==="app"||kind==="game";const sys=code?"Ты frontend-разработчик. Создай законченное одностраничное приложение в одном HTML-файле, весь CSS и JS встроить, без библиотек и сетевых запросов. Русский язык, адаптивный дизайн, работающие интерактивные элементы. Для игры используй Canvas, управление клавиатурой и сенсорными кнопками, счёт и перезапуск. Верни только полный HTML-код.":"Ты полезный исполнитель задач. Выполни просьбу на русском языке и дай конкретный готовый результат, не выдумывай выполненные внешние действия.";
-const ask=code?((kind==="game"?"Создай небольшую полноценную браузерную игру. Запрос: ":"Создай рабочее веб-приложение. Запрос: ")+q):q;
-const z=await engine.chat.completions.create({messages:[{role:"system",content:sys},{role:"user",content:ask}],temperature:0.35,max_tokens:code?1800:1000});let answer=z.choices?.[0]?.message?.content||"Нет результата.";
-if(code){answer=answer.replace(/^\s*\x60{3}(?:html)?\s*/i,"").replace(/\s*\x60{3}\s*$/,"");const pos=answer.toLowerCase().indexOf("<!doctype html");if(pos>0)answer=answer.slice(pos);$("taskResult").className="";$("taskResult").textContent="HTML-прототип готов. Проверь предпросмотр или скачай файл.";$("taskPreview").srcdoc=answer;$("taskPreviewWrap").style.display="block";nexusTaskFile=answer;nexusTaskName=kind==="game"?"nexus-game.html":"nexus-app.html";$("taskStatus").textContent="Готово: прототип создан локально.";}else{$("taskResult").className="";$("taskResult").style.whiteSpace="pre-wrap";$("taskResult").textContent=answer;nexusTaskFile=answer;nexusTaskName="nexus-result.txt";$("taskStatus").textContent="Готово: результат подготовлен.";} $("downloadTask").disabled=false;
-}catch(e){$("taskResult").textContent="Ошибка: "+(e.message||e);$("taskStatus").textContent="Не удалось выполнить задачу.";}finally{b.disabled=false;}};
+$("runTask").onclick=async()=>{
+ const q=$("taskPrompt").value.trim();
+ if(!q){$("taskStatus").textContent="Сначала напиши задачу в поле выше.";return;}
+ if(!engine){$("taskStatus").textContent="Автоматически запускаю бесплатную модель…";await load();if(!engine){$("taskStatus").textContent="Не удалось запустить ИИ. Проверь поддержку WebGPU и интернет во вкладке «Чат ИИ».";return;}}
+ const kind=nexusTaskType(q,$("taskKind").value),b=$("runTask");
+ b.disabled=true;$("taskStatus").textContent="Определяю инструмент и передаю задачу…";$("taskResult").textContent="Выполняю…";$("taskResult").className="empty";$("taskPreviewWrap").style.display="none";$("taskExternal").style.display="none";$("downloadTask").disabled=true;
+ try{
+  if(kind==="image"||kind==="video"){
+   const p=await window.nexusGeneratePrompt(kind,q),isImage=kind==="image",page=isImage?"images":"video",field=$(isImage?"imagePrompt":"videoPrompt"),status=$(isImage?"imageStatus":"videoStatus");
+   field.value=p;status.textContent="Задача получена из Рабочего поля. Промпт подготовлен; генератор доступен ниже на этой вкладке.";
+   nexusTaskFile=p;nexusTaskName=isImage?"nexus-image-prompt.txt":"nexus-video-prompt.txt";
+   let out=$(isImage?"nexusImageTask":"nexusVideoTask");
+   if(!out){out=document.createElement("div");out.id=isImage?"nexusImageTask":"nexusVideoTask";out.className="notice";$(page).insertBefore(out,$(page).children[2]);}
+   out.textContent="Задача из Рабочего поля: "+p;
+   $("taskResult").textContent="Промпт подготовлен и передан во вкладку «"+(isImage?"Изображения":"Видео")+"». Встроенный генератор находится ниже.";
+   $("taskStatus").textContent="Инструмент выбран: "+(isImage?"изображения":"видео")+". Результат открыт внутри NEXUS AI.";
+   $("downloadTask").disabled=false;go(page);return;
+  }
+  const code=kind==="app"||kind==="game";
+  const sys=code?"Ты frontend-разработчик. Создай законченное одностраничное приложение в одном HTML-файле, весь CSS и JS встроить, без библиотек и сетевых запросов. Русский язык, адаптивный дизайн, работающие интерактивные элементы. Для игры используй Canvas, управление клавиатурой и сенсорными кнопками, счёт и перезапуск. Верни только полный HTML-код.":"Ты полезный исполнитель задач. Выполни просьбу на русском языке и дай конкретный готовый результат, не выдумывай выполненные внешние действия.";
+  const ask=code?((kind==="game"?"Создай небольшую полноценную браузерную игру. Запрос: ":"Создай рабочее веб-приложение. Запрос: ")+q):q;
+  const z=await engine.chat.completions.create({messages:[{role:"system",content:sys},{role:"user",content:ask}],temperature:0.35,max_tokens:code?1800:1000});
+  let answer=z.choices?.[0]?.message?.content||"Нет результата.";
+  if(code){
+   answer=answer.replace(/^\s*```(?:html)?\s*/i,"").replace(/\s*```\s*$/,"");
+   const pos=answer.toLowerCase().indexOf("<!doctype html");if(pos>0)answer=answer.slice(pos);
+   const page=kind==="game"?"games":"apps",isGame=kind==="game";
+   let panel=$(isGame?"nexusGameOutput":"nexusAppOutput");
+   if(!panel){panel=document.createElement("div");panel.id=isGame?"nexusGameOutput":"nexusAppOutput";panel.className="panel";panel.style.marginTop="14px";$(page).appendChild(panel);}
+   panel.innerHTML="";
+   const heading=document.createElement("h3");heading.textContent=isGame?"Игра, созданная NEXUS AI":"Приложение, созданное NEXUS AI";
+   const note=document.createElement("p");note.className="sub";note.textContent="Результат создан локальной моделью и встроен в эту вкладку.";
+   const frame=document.createElement("iframe");frame.title=isGame?"Предпросмотр игры":"Предпросмотр приложения";frame.sandbox="allow-scripts allow-forms";frame.style.cssText="width:100%;height:560px;border:1px solid #39425c;border-radius:12px;background:white";frame.srcdoc=answer;
+   const download=document.createElement("button");download.className="secondary";download.textContent="Скачать HTML";
+   download.onclick=()=>{const u=URL.createObjectURL(new Blob([answer],{type:"text/html;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download=isGame?"nexus-game.html":"nexus-app.html";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+   panel.append(heading,note,frame,download);
+   $("taskResult").textContent=isGame?"Игра создана и открыта во вкладке «Игры».":"Приложение создано и открыто во вкладке «Приложения».";
+   $("taskPreviewWrap").style.display="none";nexusTaskFile=answer;nexusTaskName=isGame?"nexus-game.html":"nexus-app.html";
+   $("taskStatus").textContent="Готово: результат размещён в соответствующей вкладке.";go(page);
+  }else{
+   $("taskResult").className="";$("taskResult").style.whiteSpace="pre-wrap";$("taskResult").textContent=answer;
+   addMessage("user","Задача из Рабочего поля: "+q);addMessage("assistant",answer);
+   nexusTaskFile=answer;nexusTaskName="nexus-result.txt";$("taskStatus").textContent="Готово: ответ добавлен во вкладку «Чат ИИ».";go("chat");
+  }
+  $("downloadTask").disabled=false;
+ }catch(e){$("taskResult").textContent="Ошибка: "+(e.message||e);$("taskStatus").textContent="Не удалось выполнить задачу.";}
+ finally{b.disabled=false;}
+ };
 
 </script>
 <script type="module">

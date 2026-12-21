@@ -59,6 +59,6 @@ async function prepare(kind){
 }
 $("makeImage").onclick=()=>prepare("image");
 $("makeVideo").onclick=()=>prepare("video");
-$("appToBuilder").onclick=()=>{const v=document.querySelector("#apps .idea").value.trim();$("projectType").value="Веб-приложение";$("projectIdea").value=v;document.querySelector('[data-page="projects"]').click();};
-$("gameToBuilder").onclick=()=>{const v=document.querySelector("#games .idea").value.trim();$("projectType").value="Игра";$("projectIdea").value=v;document.querySelector('[data-page="projects"]').click();};
+$("appToBuilder").onclick=()=>{const v=document.querySelector("#apps .idea").value.trim();$("projectType").value="Веб-приложение или сайт";$("projectIdea").value=v;document.querySelector('[data-page="projects"]').click();};
+$("gameToBuilder").onclick=()=>{const v=document.querySelector("#games .idea").value.trim();$("projectType").value="Компьютерная или браузерная игра";$("projectIdea").value=v;document.querySelector('[data-page="projects"]').click();};
 </script></body></html>

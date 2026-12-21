@@ -164,9 +164,28 @@ $("generateImage").addEventListener("click",async()=>{
  try{
   const Client=await gradioClient();
   const app=await Client.connect("hugging-apps/qwen-image-2-1");
+  status.textContent="Проверяю доступные функции модели…";
+  const api=await app.view_api();
+  const endpoints=api?.named_endpoints||{};
+  const candidates=Object.entries(endpoints).filter(([name,ep])=>(ep.parameters||[]).some(p=>/prompt|описан|text/i.test((p.label||"")+" "+(p.parameter_name||""))));
+  if(!candidates.length)throw Error("Модель сейчас не публикует доступную функцию с текстовым запросом.");
+  const [apiName,endpoint]=candidates.sort((a,b)=>((b[1].parameters||[]).length)-((a[1].parameters||[]).length))[0];
+  const args=(endpoint.parameters||[]).map(p=>{
+   const label=((p.label||"")+" "+(p.parameter_name||"")).toLowerCase();
+   if(/prompt|описан|text/.test(label))return prompt;
+   if(/aspect|ratio|формат|соотнош/.test(label))return $("imageRatio").value;
+   if(/width|ширин/.test(label))return 1024;
+   if(/height|высот/.test(label))return 1024;
+   if(/negative/.test(label))return "";
+   if(p.example_input!==undefined)return p.example_input;
+   if(p.default!==undefined)return p.default;
+   return null;
+  });
   status.textContent="Модель создаёт изображение. Подожди завершения очереди…";
-  const result=await app.predict("/qwen_image_2_1_generate_image",{prompt,aspect_ratio:$("imageRatio").value});
-  const item=result?.data?.[0],url=fileUrl(item,"https://hugging-apps-qwen-image-2-1.hf.space");
+  const result=await app.predict(apiName,args);
+  const findFile=(v)=>{if(!v)return null;if(typeof v==="string"&&/^https?:\\/\\//.test(v))return v;if(Array.isArray(v)){for(const x of v){const f=findFile(x);if(f)return f;}}else if(typeof v==="object"){if(v.url)return v.url;if(v.path)return fileUrl(v,"https://hugging-apps-qwen-image-2-1.hf.space");for(const x of Object.values(v)){const f=findFile(x);if(f)return f;}}return null;};
+  const url=findFile(result?.data);
+  if(!url)throw Error("Модель ответила, но не вернула файл изображения.");
   const img=$("imageResult");img.src=url;img.style.display="block";
   const dl=$("imageDownload");dl.href=url;dl.style.display="inline-block";
   status.textContent="Готово: изображение создано и показано здесь, в NEXUS AI.";

@@ -49,7 +49,7 @@ document.getElementById("saveAssistant").onclick=()=>{let name=document.getEleme
 function renderProjects(){const e=document.getElementById("projectList"),a=read("projects");e.innerHTML=a.length?a.map((p,i)=>'<div class="assistant"><div><b>'+esc(p.name||"Без названия")+'</b><br><small>'+esc(p.type||"Проект")+'</small></div><button class="mini" data-project-del="'+i+'">Удалить</button></div>').join(""):'<div class="empty">Сохранённых проектов пока нет.</div>';e.querySelectorAll("[data-project-del]").forEach(b=>b.onclick=()=>{let x=read("projects");x.splice(+b.dataset.projectDel,1);write("projects",x);renderProjects()})}
 function renderI(k){let e=document.getElementById(k+"Ideas"),a=read(k);e.innerHTML=a.length?a.map((v,i)=>'<div class="panel"><p>'+esc(v)+'</p><button class="mini" data-del-i="'+i+'">Удалить</button></div>').join(""):'<div class="empty">Сохранённых идей пока нет.</div>';e.querySelectorAll("[data-del-i]").forEach(b=>b.onclick=()=>{let x=read(k);x.splice(+b.dataset.delI,1);write(k,x);renderI(k)})}
 document.querySelectorAll("[data-save]").forEach(b=>b.onclick=()=>{let k=b.dataset.save,t=b.parentElement.querySelector("textarea"),v=t.value.trim();if(!v)return alert("Сначала напиши идею.");write(k,[v,...read(k)]);t.value="";renderI(k)});
-document.getElementById("quickGo").onclick=()=>{let v=document.getElementById("quick").value.trim();if(!v)return alert("Опиши свою идею.");let k=/игр/i.test(v)?"games":/картин|изображ/i.test(v)?"images":/видео|ролик/i.test(v)?"video":/прилож|сайт|сервис/i.test(v)?"apps":"assistants";write(k,[v,...read(k)]);if(k!=="assistants")renderI(k);go(k);document.getElementById("quick").value=""};
+document.getElementById("quickGo").onclick=()=>{let v=document.getElementById("quick").value.trim();if(!v)return alert("Опиши свою идею.");document.getElementById("taskPrompt").value=v;go("workspace");document.getElementById("quick").value=""};
 renderA();["apps","games","images","video"].forEach(renderI);renderProjects();
 </script>
 <script type="module">
@@ -126,6 +126,77 @@ $("runTask").onclick=async()=>{
  };
 
 </script>
+
+<script type="module">
+(()=> {
+ const $=id=>document.getElementById(id);
+ const btn=$("runTask");
+ if(!btn)return;
+ // Replace the fragile legacy click handler with a self-contained executor.
+ btn.onclick=null;
+ let localEngine=null,loading=null,running=false;
+ const modelId="Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+ async function getEngine(){
+  if(localEngine)return localEngine;
+  if(loading)return loading;
+  loading=(async()=>{
+   const status=$("taskStatus");
+   status.textContent="Загружаю бесплатную модель ИИ в браузере. Первый запуск может занять несколько минут…";
+   if(!navigator.gpu)throw Error("В этом браузере нет поддержки WebGPU. Попробуй актуальный Chrome или Edge на совместимом устройстве.");
+   const lib=await import("https://esm.sh/@mlc-ai/web-llm");
+   localEngine=await lib.CreateMLCEngine(modelId,{initProgressCallback:p=>{status.textContent="Загрузка модели: "+Math.round((p.progress||0)*100)+"% — "+(p.text||"подготовка");}});
+   return localEngine;
+  })().catch(e=>{loading=null;throw e;});
+  return loading;
+ }
+ function route(kind,q){
+  if(kind==="image"||kind==="video"){
+   const image=kind==="image",page=image?"images":"video";
+   $(image?"imagePrompt":"videoPrompt").value=q;
+   if(typeof go==="function")go(page);
+   $("taskStatus").textContent="Запускаю генератор "+(image?"изображений":"видео")+" внутри NEXUS AI…";
+   setTimeout(()=>$(image?"generateImage":"generateVideo").click(),80);
+   $("taskResult").textContent="Запрос передан встроенному генератору. Следи за статусом на вкладке "+(image?"«Изображения».":"«Видео».");
+   return true;
+  }
+  return false;
+ }
+ btn.addEventListener("click",async()=>{
+  if(running)return;
+  const q=$("taskPrompt").value.trim();
+  if(!q){$("taskStatus").textContent="Сначала напиши задачу.";return;}
+  running=true;btn.disabled=true;$("taskResult").className="empty";$("taskResult").textContent="Подготовка…";
+  try{
+   const kind=$("taskKind").value==="auto"?(/игр|game|аркад|платформер/i.test(q)?"game":/изображ|картин|иллюстрац|логотип|арт/i.test(q)?"image":/видео|ролик|анимац|клип/i.test(q)?"video":/сайт|приложен|лендинг|калькулятор|интерфейс/i.test(q)?"app":"text"):$("taskKind").value;
+   if(route(kind,q))return;
+   $("taskStatus").textContent="Подключаю ИИ и выполняю задачу…";
+   const engine=await getEngine();
+   const code=kind==="app"||kind==="game";
+   const system=code
+    ?"Ты опытный frontend-разработчик. Создай полноценный одностраничный HTML-файл на русском языке. Весь CSS и JS встроить, без внешних библиотек. Все кнопки должны работать. Для игры используй Canvas, управление клавиатурой и сенсорными кнопками. Верни только HTML."
+    :"Ты NEXUS AI, полезный исполнитель. Выполни задачу на русском языке, дай готовый, конкретный результат. Не утверждай, что совершил внешние действия.";
+   const response=await engine.chat.completions.create({messages:[{role:"system",content:system},{role:"user",content:q}],temperature:0.35,max_tokens:code?2200:1100});
+   let answer=response.choices?.[0]?.message?.content||"Модель не вернула ответ.";
+   if(code){
+    answer=answer.replace(/^\s*```(?:html)?\s*/i,"").replace(/\s*```\s*$/,"");
+    const page=kind==="game"?"games":"apps",panelId=kind==="game"?"nexusGameOutput":"nexusAppOutput";
+    let panel=$(panelId);if(!panel){panel=document.createElement("div");panel.id=panelId;panel.className="panel";panel.style.marginTop="14px";$(page).append(panel);}
+    panel.replaceChildren();
+    const h=document.createElement("h3");h.textContent=kind==="game"?"Созданная игра":"Созданное приложение";
+    const frame=document.createElement("iframe");frame.title=h.textContent;frame.sandbox="allow-scripts allow-forms";frame.style.cssText="width:100%;height:560px;border:1px solid #39425c;border-radius:12px;background:white";frame.srcdoc=answer;
+    const dl=document.createElement("button");dl.className="secondary";dl.textContent="Скачать HTML";dl.onclick=()=>{const u=URL.createObjectURL(new Blob([answer],{type:"text/html;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download=kind==="game"?"nexus-game.html":"nexus-app.html";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+    panel.append(h,frame,dl);$("taskResult").textContent="Готово. Результат открыт во вкладке "+(kind==="game"?"«Игры».":"«Приложения».");if(typeof go==="function")go(page);
+   }else{
+    $("taskResult").className="";$("taskResult").style.whiteSpace="pre-wrap";$("taskResult").textContent=answer;
+    if(typeof go==="function")go("workspace");
+   }
+   $("taskStatus").textContent="Задача выполнена.";
+  }catch(e){$("taskResult").className="";$("taskResult").textContent="Не удалось выполнить задачу: "+(e.message||e);$("taskStatus").textContent="Ошибка запуска. Проверь интернет, совместимость WebGPU и попробуй снова.";}
+  finally{running=false;btn.disabled=false;}
+ });
+})();
+</script>
+
 <script type="module">
 const $=id=>document.getElementById(id);
 async function prepare(kind){

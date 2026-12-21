@@ -165,7 +165,7 @@ $("generateImage").addEventListener("click",async()=>{
   const Client=await gradioClient();
   const app=await Client.connect("hugging-apps/qwen-image-2-1");
   status.textContent="Модель создаёт изображение. Подожди завершения очереди…";
-  const result=await app.predict("qwen_image_2_1_generate_image",{prompt,aspect_ratio:$("imageRatio").value});
+  const result=await app.predict("/qwen_image_2_1_generate_image",{prompt,aspect_ratio:$("imageRatio").value});
   const item=result?.data?.[0],url=fileUrl(item,"https://hugging-apps-qwen-image-2-1.hf.space");
   const img=$("imageResult");img.src=url;img.style.display="block";
   const dl=$("imageDownload");dl.href=url;dl.style.display="inline-block";
